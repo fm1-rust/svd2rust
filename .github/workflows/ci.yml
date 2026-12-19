@@ -49,6 +49,9 @@ jobs:
         env:
           RUSTFLAGS: -D warnings
       - run: cargo clippy --target ${{ matrix.TARGET }}
+      - name: Test generated raw register access
+        if: matrix.TARGET == 'x86_64-unknown-linux-gnu'
+        run: cargo test --locked -p svd2rust --test raw_access
 
   ci-linux:
     runs-on: ubuntu-latest

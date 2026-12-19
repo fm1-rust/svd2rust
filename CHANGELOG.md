@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add `--raw-access` to generate borrowed register views that use raw
+  volatile pointer operations without a `vcell` dependency.
 - Fix register array inference regression: a derived register array with
   sequential indexes from 0 was expanded into individual registers instead of
   generating a Rust array (#938)

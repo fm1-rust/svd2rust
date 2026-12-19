@@ -1,10 +1,5 @@
 use core::marker;
 
-/// Generic peripheral accessor
-pub struct Periph<PER: PeripheralSpec> {
-    _marker: marker::PhantomData<PER>,
-}
-
 /// Peripheral data
 pub trait PeripheralSpec {
     /// RegisterBlock associated with peripheral
@@ -24,15 +19,6 @@ impl<PER: PeripheralSpec> core::fmt::Debug for Periph<PER> {
 }
 
 impl<PER: PeripheralSpec> Periph<PER> {
-    ///Pointer to the register block
-    pub const PTR: *const PER::RB = PER::ADDRESS as *const _;
-
-    ///Return the pointer to the register block
-    #[inline(always)]
-    pub const fn ptr() -> *const PER::RB {
-        Self::PTR
-    }
-
     /// Steal an instance of this peripheral
     ///
     /// # Safety
@@ -50,15 +36,6 @@ impl<PER: PeripheralSpec> Periph<PER> {
         Self {
             _marker: marker::PhantomData,
         }
-    }
-}
-
-impl<PER: PeripheralSpec> core::ops::Deref for Periph<PER> {
-    type Target = PER::RB;
-
-    #[inline(always)]
-    fn deref(&self) -> &Self::Target {
-        unsafe { &*Self::PTR }
     }
 }
 

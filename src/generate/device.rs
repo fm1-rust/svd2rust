@@ -15,6 +15,11 @@ use crate::generate::{avr, interrupt, peripheral, riscv};
 
 /// Whole device generation
 pub fn render(d: &Device, config: &Config, device_x: &mut String) -> Result<TokenStream> {
+    if config.raw_access && config.atomics {
+        anyhow::bail!(
+            "--atomics creates references to device memory and conflicts with --raw-access"
+        );
+    }
     let index = svd_parser::expand::Index::create(d);
     let mut out = TokenStream::new();
 
@@ -137,7 +142,12 @@ pub fn render(d: &Device, config: &Config, device_x: &mut String) -> Result<Toke
     }
 
     let generic_file = include_str!("generic.rs");
-    let generic_reg_file = include_str!("generic_reg_vcell.rs");
+    let backend = if config.raw_access {
+        include_str!("generic_raw.rs")
+    } else {
+        include_str!("generic_vcell.rs")
+    };
+    let generic_reg_file = include_str!("generic_reg.rs");
     let generic_atomic_file = include_str!("generic_atomic.rs");
     let avr_ccp_file = include_str!("generic_avr_ccp.rs");
     if config.generic_mod {
@@ -149,6 +159,7 @@ pub fn render(d: &Device, config: &Config, device_x: &mut String) -> Result<Toke
                 .join("generic.rs"),
         )?;
         writeln!(file, "{generic_file}")?;
+        writeln!(file, "{backend}")?;
         writeln!(file, "{generic_reg_file}")?;
         if config.atomics {
             if let Some(atomics_feature) = config.atomics_feature.as_ref() {
@@ -170,6 +181,7 @@ pub fn render(d: &Device, config: &Config, device_x: &mut String) -> Result<Toke
         }
     } else {
         let mut tokens = syn::parse_file(generic_file)?.into_token_stream();
+        syn::parse_file(backend)?.to_tokens(&mut tokens);
         syn::parse_file(generic_reg_file)?.to_tokens(&mut tokens);
         if config.atomics {
             if let Some(atomics_feature) = config.atomics_feature.as_ref() {

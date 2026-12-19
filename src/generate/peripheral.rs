@@ -76,6 +76,24 @@ pub fn render(p_original: &Peripheral, index: &Index, config: &Config) -> Result
                          doc_alias: Option<TokenStream>,
                          address: LitInt| {
         let pspec = ident(name_str, config, "peripheral_spec", Span::call_site());
+        // Only a borrowed token can expose the descriptor. A public static
+        // accessor would bypass the peripheral claim.
+        if config.raw_access {
+            out.extend(quote! {
+                #feature_attribute
+                impl core::ops::Deref for #p_ty {
+                    type Target = #base::RegisterBlock;
+
+                    #[inline(always)]
+                    fn deref(&self) -> &Self::Target {
+                        const BLOCK: #base::RegisterBlock = unsafe {
+                            #base::RegisterBlock::from_ptr(#p_ty::PTR.cast_mut())
+                        };
+                        &BLOCK
+                    }
+                }
+            });
+        }
         out.extend(quote! {
             #[doc = #doc]
             #phtml
@@ -503,6 +521,51 @@ fn register_or_cluster_block(
     let ercs_expanded = expand(ercs, path, derive_infos, config)
         .with_context(|| "Could not expand register or cluster block")?;
 
+    let span = Span::call_site();
+    let mut doc_alias = None;
+    let block_ty = if let Some(name) = name {
+        let ty = ident(name, config, "cluster", span);
+        if ty != name {
+            doc_alias = Some(quote!(#[doc(alias = #name)]));
+        }
+        ty
+    } else {
+        Ident::new("RegisterBlock", span)
+    };
+
+    if config.raw_access {
+        // An offset describes a bus address, not a field in a Rust allocation.
+        // Overlapping, sparse and contiguous regions use the same accessors.
+        for field in &ercs_expanded {
+            for accessor in &field.accessors {
+                accessors.extend(accessor.pointer_tokens(field.offset));
+            }
+        }
+        return Ok(quote! {
+            #[doc = #doc]
+            #doc_alias
+            #[repr(transparent)]
+            #[derive(Debug)]
+            pub struct #block_ty {
+                ptr: *mut u8,
+            }
+
+            impl #block_ty {
+                /// # Safety
+                ///
+                /// The caller must own the described registers and ensure that
+                /// their addresses, alignment and access modes match the SVD
+                /// for the lifetime of this block and its borrowed views.
+                #[inline(always)]
+                pub(crate) const unsafe fn from_ptr(ptr: *mut u8) -> Self {
+                    Self { ptr }
+                }
+
+                #accessors
+            }
+        });
+    }
+
     // Locate conflicting regions; we'll need to use unions to represent them.
     let mut regions = FieldRegions::default();
 
@@ -515,7 +578,6 @@ fn register_or_cluster_block(
     // The end of the region for which we previously emitted a rbf into `rbfs`
     let mut last_end = 0;
 
-    let span = Span::call_site();
     for (i, region) in regions.regions.iter().enumerate() {
         // Check if we need padding. Zero-sized regions (e.g. `ArrayProxy`
         // fields for register arrays that cannot be emitted as Rust arrays)
@@ -602,17 +664,6 @@ fn register_or_cluster_block(
             quote!(#[derive(Debug)])
         }
     });
-
-    let mut doc_alias = None;
-    let block_ty = if let Some(name) = name {
-        let ty = ident(name, config, "cluster", span);
-        if ty != name {
-            doc_alias = Some(quote!(#[doc(alias = #name)]));
-        }
-        ty
-    } else {
-        Ident::new("RegisterBlock", span)
-    };
 
     let accessors = (!accessors.is_empty()).then(|| {
         quote! {
@@ -1291,7 +1342,7 @@ fn expand_register(
                 for ri in svd::register::expand(info, array_info) {
                     let doc = make_comment(
                         register_size,
-                        info.address_offset,
+                        ri.address_offset,
                         ri.description.as_deref().unwrap_or(&ri.name),
                     );
                     let name = ident(&ri.name, config, "register_accessor", span);

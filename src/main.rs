@@ -151,6 +151,13 @@ fn run() -> Result<()> {
             "Keep lists when generating code of dimElement, instead of trying to generate arrays",
         ))
         .arg(
+            Arg::new("raw_access")
+                .long("raw-access")
+                .alias("raw_access")
+                .action(ArgAction::SetTrue)
+                .help("Access registers through raw pointers without references to device memory"),
+        )
+        .arg(
             Arg::new("generic_mod")
                 .long("generic-mod")
                 .alias("generic_mod")
