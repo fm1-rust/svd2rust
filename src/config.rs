@@ -19,6 +19,8 @@ pub struct Config {
     pub atomics: bool,
     pub atomics_feature: Option<String>,
     pub generic_mod: bool,
+    /// Generate borrowed register descriptors using volatile raw pointers.
+    pub raw_access: bool,
     pub make_mod: bool,
     pub skip_crate_attributes: bool,
     pub skip_peripherals_struct: bool,
@@ -46,7 +48,7 @@ pub struct Config {
     pub base_address_shift: u64,
     /// Path to YAML file with chip-specific settings
     ///
-    /// [`generate`](crate::generate) reads this file. If you call
+    /// [`generate`](crate::generate()) reads this file. If you call
     /// [`render`](crate::generate::device::render) directly, call
     /// [`Config::load_settings_file`] first.
     pub settings_file: Option<PathBuf>,

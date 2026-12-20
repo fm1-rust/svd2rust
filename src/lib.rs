@@ -30,6 +30,25 @@
 //! [`form`](https://github.com/djmcgill/form) commit fcb397a or newer is required for splitting
 //! the emitted `lib.rs`.
 //!
+//! ## the `--raw-access` flag
+//!
+//! Set [`Config::raw_access`] or pass `--raw-access` to omit the `vcell`
+//! dependency from the examples below. The generated code uses raw pointers
+//! for volatile reads and writes. It never creates a reference to device memory.
+//! Each peripheral token is zero-sized and dereferences to a descriptor in
+//! ordinary Rust memory. `PTR` and `ptr()` return a byte pointer to the device.
+//! Register blocks and clusters describe addresses and have no device layout.
+//!
+//! Accessors return a borrowed `RegRef` by value. Ordinary method chains such
+//! as `port.ctrl().read()` still work. Bind a cluster before keeping a view of
+//! a register inside it, e.g. `let lane = port.lane(0); let count = lane.count();`.
+//! The borrow prevents moving the peripheral while the view is in use.
+//!
+//! The SVD must describe valid, aligned, non-trapping accesses of the correct
+//! width. Volatile operations provide no synchronization. The `--atomics`
+//! implementation requires references to registers and cannot be combined
+//! with this option.
+//!
 //! ## target = cortex-m
 //!
 //! When targeting the Cortex-M architecture, `svd2rust` will generate three files in the current

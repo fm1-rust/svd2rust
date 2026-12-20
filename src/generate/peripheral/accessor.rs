@@ -27,6 +27,75 @@ impl Accessor {
 }
 
 impl AccessType {
+    // Use the expanded field's offset, including for individually emitted
+    // array elements. Pointer::add would require a Rust allocation covering
+    // the range from the block base through the requested register.
+    pub fn pointer_tokens(&self, offset: u32) -> TokenStream {
+        let (Self::Ref(accessor) | Self::RawRef(accessor)) = self;
+        let offset = unsuffixed(offset);
+        match accessor {
+            Accessor::Reg(RegAccessor { doc, name, ty, .. }) => quote! {
+                #[doc = #doc]
+                #[inline(always)]
+                pub const fn #name(&self) -> crate::generic::RegRef<'_, #ty> {
+                    let ptr = self.ptr.wrapping_add(#offset);
+                    crate::generic::RegRef::new(self, unsafe { #ty::from_ptr(ptr) })
+                }
+            },
+            Accessor::Array(ArrayAccessor {
+                doc,
+                name,
+                ty,
+                dim,
+                increment,
+                note,
+                ..
+            }) => {
+                let name_iter = Ident::new(&format!("{name}_iter"), Span::call_site());
+                let dim = unsuffixed(*dim);
+                let increment = unsuffixed(*increment);
+                let note = note.as_ref().map(|note| {
+                    quote! {
+                        #[doc = ""]
+                        #[doc = #note]
+                    }
+                });
+                quote! {
+                    #[doc = #doc]
+                    #note
+                    #[inline(always)]
+                    pub const fn #name(&self, n: usize) -> crate::generic::RegRef<'_, #ty> {
+                        assert!(n < #dim);
+                        let ptr = self.ptr.wrapping_add(#offset).wrapping_add(n * #increment);
+                        crate::generic::RegRef::new(self, unsafe { #ty::from_ptr(ptr) })
+                    }
+                    #[doc = "Iterator for array of:"]
+                    #[doc = #doc]
+                    #[inline(always)]
+                    pub fn #name_iter(&self) -> impl Iterator<Item = crate::generic::RegRef<'_, #ty>> {
+                        (0..#dim).map(move |n| self.#name(n))
+                    }
+                }
+            }
+            Accessor::ArrayElem(ArrayElemAccessor {
+                doc,
+                name,
+                ty,
+                basename,
+                i,
+            }) => {
+                let i = unsuffixed(*i as u64);
+                quote! {
+                    #[doc = #doc]
+                    #[inline(always)]
+                    pub const fn #name(&self) -> crate::generic::RegRef<'_, #ty> {
+                        self.#basename(#i)
+                    }
+                }
+            }
+        }
+    }
+
     pub fn raw(self) -> Self {
         match self {
             Self::RawRef(_) => self,

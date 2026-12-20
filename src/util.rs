@@ -87,14 +87,20 @@ fn sanitize(s: &str) -> Cow<'_, str> {
 }
 
 pub fn ident(name: &str, config: &Config, fmt: &str, span: Span) -> Ident {
-    Ident::new(
-        &config
-            .ident_formats
-            .get(fmt)
-            .expect("Missing {fmt} entry")
-            .sanitize(name),
-        span,
-    )
+    let name = config
+        .ident_formats
+        .get(fmt)
+        .expect("Missing {fmt} entry")
+        .sanitize(name);
+    // Raw blocks and clusters reserve from_ptr for their constructor.
+    // Escape trailing underscores too so from_ptr and from_ptr_ stay distinct.
+    if config.raw_access
+        && matches!(fmt, "register_accessor" | "cluster_accessor")
+        && name.trim_end_matches('_') == "from_ptr"
+    {
+        return Ident::new(&format!("{name}_"), span);
+    }
+    Ident::new(&name, span)
 }
 
 impl IdentFormat {
